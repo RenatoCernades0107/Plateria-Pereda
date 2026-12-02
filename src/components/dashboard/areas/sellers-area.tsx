@@ -1,4 +1,11 @@
-import { CircleDollarSign, Percent, Trophy, Users } from "lucide-react";
+import {
+  CircleDollarSign,
+  Percent,
+  ScrollText,
+  Store,
+  Trophy,
+  Users,
+} from "lucide-react";
 
 import { BarList } from "@/components/dashboard/bars";
 import { KpiTile } from "@/components/dashboard/kpi";
@@ -19,7 +26,11 @@ import {
   formatSolesWhole,
 } from "@/domain/dashboard-format";
 import type { DashboardRange } from "@/domain/dashboard-range";
-import { dashboardSellers } from "@/server/dashboard-metrics";
+import {
+  parseRestorationFilters,
+  restorationFiltersHref,
+} from "@/domain/restoration-filters";
+import { dashboardSales, dashboardSellers } from "@/server/dashboard-metrics";
 
 /**
  * Vendedores (el que creó la guía). El admin ve el ranking de todos; ventas solo su propia
@@ -36,6 +47,12 @@ export async function SellersArea({
   const scope = dashboardScopes(range, today);
   const data = await dashboardSellers(range);
   const own = data.scope === "propio";
+  // Ventas, además de lo suyo, ve el total vendido y lo listo por cobrar de toda la tienda.
+  const sales = own ? await dashboardSales(range) : null;
+  const readyGuidesHref = restorationFiltersHref(parseRestorationFilters({}), {
+    status: ["parcialmente_lista", "lista"],
+    paymentStatus: ["pendiente", "parcial"],
+  });
   const rows = data.sellers;
   const top = rows[0];
 
@@ -52,6 +69,27 @@ export async function SellersArea({
               label="Vendido por mí"
               value={formatSolesWhole(top?.sold ?? 0)}
               hint="Piezas aprobadas de mis guías"
+            />
+            <KpiTile
+              testId="kpi-venta-total"
+              scope={scope.periodo}
+              info={METRIC_HELP.vendido}
+              icon={Store}
+              label="Venta total"
+              value={formatSolesWhole(sales?.sold ?? 0)}
+              hint="Piezas aprobadas de todas las guías"
+            />
+            <KpiTile
+              testId="kpi-listas-guias"
+              scope={scope.hoy}
+              info={METRIC_HELP.listasGuiasPorCobrar}
+              icon={ScrollText}
+              label="Listo por cobrar"
+              value={formatSolesWhole(
+                sales?.ready_to_collect.guides_balance ?? 0,
+              )}
+              hint={`${formatCount(sales?.ready_to_collect.guides ?? 0)} ${sales?.ready_to_collect.guides === 1 ? "guía" : "guías"}`}
+              href={readyGuidesHref}
             />
             <KpiTile
               testId="kpi-cobrado"

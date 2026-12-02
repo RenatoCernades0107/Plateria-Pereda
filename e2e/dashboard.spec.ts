@@ -327,6 +327,10 @@ test.describe("Dashboard", () => {
     await expect(page.getByTestId(`vendedor-${VENTAS_ID}`)).toBeVisible();
     await expect(page.getByTestId(`vendedor-${ADMIN_ID}`)).toHaveCount(0);
     await expect(page.getByTestId("panel-ranking")).toHaveCount(0);
+    // Además de lo suyo: venta total de la tienda y lo listo por cobrar (monto y guías).
+    await expect(page.getByTestId("kpi-venta-total-valor")).toHaveText(/S\/ \d/);
+    await expect(page.getByTestId("kpi-listas-guias-valor")).toHaveText(/S\/ \d/);
+    await expect(page.getByTestId("kpi-listas-guias")).toContainText(/guías?/);
 
     // Cualquier otra área por URL muestra la misma vista, sin datos generales.
     for (const area of ["resumen", "ventas", "clientes", "talleres"]) {
