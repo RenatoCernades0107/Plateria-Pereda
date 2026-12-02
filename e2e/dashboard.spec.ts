@@ -259,7 +259,8 @@ test.describe("Dashboard", () => {
     page,
     loginAs,
   }) => {
-    for (const role of ["admin", "ventas"] as const) {
+    // Ventas ya no ve el área "ventas" general (solo su "Mi desempeño").
+    for (const role of ["admin"] as const) {
       await loginAs(role);
       await page.goto(`/dashboard?area=ventas&${RANGE}`);
       await expect(page.getByTestId("kpi-margen")).toHaveCount(0);
@@ -321,21 +322,35 @@ test.describe("Dashboard", () => {
   }) => {
     await loginAs("ventas");
     await page.goto(`/dashboard?area=vendedores&${RANGE}`);
-    await expect(page.getByTestId("pestana-vendedores")).toHaveText(
-      "Mi desempeño",
-    );
+    // Sin pestañas: ventas solo tiene su vista "Mi desempeño".
+    await expect(page.locator('[data-testid^="pestana-"]')).toHaveCount(0);
     await expect(page.getByTestId(`vendedor-${VENTAS_ID}`)).toBeVisible();
     await expect(page.getByTestId(`vendedor-${ADMIN_ID}`)).toHaveCount(0);
     await expect(page.getByTestId("panel-ranking")).toHaveCount(0);
 
-    await page.goto(`/dashboard?${RANGE}`);
-    await expect(page.getByTestId("kpi-vendido-valor")).toHaveText("S/ 150");
-    await expect(page.getByTestId("insight-margen")).toHaveCount(0);
-    await page.goto(`/dashboard?area=ventas&${RANGE}`);
-    await expect(page.getByTestId("panel-margen")).toHaveCount(0);
-    await expect(page.getByTestId("kpi-margen")).toHaveCount(0);
-    await page.goto(`/dashboard?area=talleres&${RANGE}`);
-    await expect(page.getByTestId("tabla-talleres")).not.toContainText("Costo");
+    // Cualquier otra área por URL muestra la misma vista, sin datos generales.
+    for (const area of ["resumen", "ventas", "clientes", "talleres"]) {
+      await page.goto(`/dashboard?area=${area}&${RANGE}`);
+      await expect(page.getByTestId(`vendedor-${VENTAS_ID}`)).toBeVisible();
+      await expect(page.getByTestId("panel-margen")).toHaveCount(0);
+      await expect(page.getByTestId("kpi-margen")).toHaveCount(0);
+      await expect(page.getByTestId("tabla-talleres")).toHaveCount(0);
+    }
+  });
+
+  test("ventas no puede exportar el CSV de áreas generales", async ({
+    page,
+    loginAs,
+  }) => {
+    await loginAs("ventas");
+    const own = await page.request.get(
+      "/api/dashboard/exportar?area=vendedores&desde=2024-03-01&hasta=2024-03-31",
+    );
+    expect(own.status()).toBe(200);
+    const other = await page.request.get(
+      "/api/dashboard/exportar?area=talleres&desde=2024-03-01&hasta=2024-03-31",
+    );
+    expect(other.status()).toBe(403);
   });
 
   test("exporta el CSV de la pestaña con el rango", async ({

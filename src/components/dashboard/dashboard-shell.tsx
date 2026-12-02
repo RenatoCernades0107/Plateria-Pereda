@@ -192,6 +192,7 @@ export function DashboardShell({
         <ScopeLegend />
       </div>
 
+      {tabs.length > 1 ? (
       <nav
         aria-label="Áreas del dashboard"
         className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
@@ -221,6 +222,7 @@ export function DashboardShell({
           })}
         </ul>
       </nav>
+      ) : null}
 
       <div
         aria-busy={pending}

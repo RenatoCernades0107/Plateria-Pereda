@@ -43,6 +43,10 @@ export async function GET(request: NextRequest) {
   const { area, range } = parseDashboardParams(
     Object.fromEntries(request.nextUrl.searchParams),
   );
+  // Ventas solo exporta lo suyo ("Mi desempeño"); las áreas generales son del admin.
+  if (area !== "vendedores" && !can(state.user.role, "dashboard.margenes")) {
+    return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  }
   const period = formatRange(range);
 
   let csv: string;
