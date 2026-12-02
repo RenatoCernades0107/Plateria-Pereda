@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import {
   DASHBOARD_AREAS,
   DASHBOARD_AREA_LABELS,
+  type DashboardArea,
   formatRange,
   parseDashboardParams,
   previousRange,
@@ -38,16 +39,19 @@ export default async function DashboardPage({
   const canEdit = can(user.role, "restauraciones.editar");
   // Costos, márgenes y el ranking de todos los vendedores: solo el admin (D78).
   const canMargins = can(user.role, "dashboard.margenes");
-  const { area, range } = parseDashboardParams(await searchParams);
+  // Ventas solo ve lo suyo: una única vista "Mi desempeño", sin las áreas generales.
+  const salesOnly = !canMargins;
+  const parsed = parseDashboardParams(await searchParams);
+  const range = parsed.range;
+  const area: DashboardArea = salesOnly ? "vendedores" : parsed.area;
   const today = limaDateOf(new Date());
 
-  const tabs: AreaTab[] = DASHBOARD_AREAS.map((key) => ({
-    key,
-    label:
-      key === "vendedores" && !canMargins
-        ? "Mi desempeño"
-        : DASHBOARD_AREA_LABELS[key],
-  }));
+  const tabs: AreaTab[] = salesOnly
+    ? []
+    : DASHBOARD_AREAS.map((key) => ({
+        key,
+        label: DASHBOARD_AREA_LABELS[key],
+      }));
   const exportParams = new URLSearchParams({
     area,
     desde: range.from,
@@ -59,7 +63,11 @@ export default async function DashboardPage({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <PageHeader
           title="Dashboard"
-          description="Cómo va el negocio: ventas, pedidos, clientes, talleres, WhatsApp y corporativo."
+          description={
+            salesOnly
+              ? "Mi desempeño: tus ventas, cobros y avance del periodo."
+              : "Cómo va el negocio: ventas, pedidos, clientes, talleres, WhatsApp y corporativo."
+          }
         />
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">

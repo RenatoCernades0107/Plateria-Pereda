@@ -192,35 +192,37 @@ export function DashboardShell({
         <ScopeLegend />
       </div>
 
-      <nav
-        aria-label="Áreas del dashboard"
-        className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
-      >
-        <ul className="flex min-w-max gap-1 border-b">
-          {tabs.map((tab) => {
-            const active = tab.key === area;
-            const href = dashboardHref({ area: tab.key, range });
-            return (
-              <li key={tab.key}>
-                <a
-                  href={href}
-                  onClick={onLink(href)}
-                  aria-current={active ? "page" : undefined}
-                  data-testid={`pestana-${tab.key}`}
-                  className={cn(
-                    "focus-visible:ring-ring -mb-px block border-b-2 px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2",
-                    active
-                      ? "border-primary text-heading"
-                      : "text-muted-foreground hover:text-foreground border-transparent",
-                  )}
-                >
-                  {tab.label}
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      {tabs.length > 1 ? (
+        <nav
+          aria-label="Áreas del dashboard"
+          className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
+        >
+          <ul className="flex min-w-max gap-1 border-b">
+            {tabs.map((tab) => {
+              const active = tab.key === area;
+              const href = dashboardHref({ area: tab.key, range });
+              return (
+                <li key={tab.key}>
+                  <a
+                    href={href}
+                    onClick={onLink(href)}
+                    aria-current={active ? "page" : undefined}
+                    data-testid={`pestana-${tab.key}`}
+                    className={cn(
+                      "focus-visible:ring-ring -mb-px block border-b-2 px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2",
+                      active
+                        ? "border-primary text-heading"
+                        : "text-muted-foreground hover:text-foreground border-transparent",
+                    )}
+                  >
+                    {tab.label}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      ) : null}
 
       <div
         aria-busy={pending}
