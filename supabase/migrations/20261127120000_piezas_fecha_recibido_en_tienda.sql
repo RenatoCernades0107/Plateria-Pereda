@@ -1,6 +1,7 @@
 -- Piezas: el filtro de fecha admite "Fecha de recibido en tienda" (`p_date_field =
--- 'recibida'`), el momento en que la pieza llegó a la tienda (`arrived_at`). Las que aún no
--- llegaron quedan fuera del rango. Misma firma que 20261125120000: solo cambia el filtro.
+-- 'recibida'`), el momento en que la tienda recibe la pieza de vuelta del taller (la última
+-- vez: devuelta del taller o de revisión). Las que nunca volvieron del taller quedan fuera
+-- del rango. Misma firma que 20261125120000: solo cambia el filtro.
 
 create or replace function public.list_pieces_board(
   p_query text default null,
@@ -135,13 +136,13 @@ as $$
         or not case when r.status in ('completada', 'anulada', 'rechazada')
           then private.is_past_restoration(r.id, r.status) else false end
       )
-      -- Rango de fechas (Lima), por fecha de registro, de recibido en tienda o de entrega/cierre.
+      -- Rango de fechas (Lima), por fecha de registro, de recibido en tienda (de vuelta del taller) o de entrega/cierre.
       and (
         p_from is null and p_to is null
         or (
           case p_date_field
             when 'entrega' then (p.finished_at at time zone 'America/Lima')::date
-            when 'recibida' then (p.arrived_at at time zone 'America/Lima')::date
+            when 'recibida' then (greatest(p.last_returned_at, p.review_returned_at) at time zone 'America/Lima')::date
             else (p.created_at at time zone 'America/Lima')::date
           end
         ) between coalesce(p_from, date '-infinity') and coalesce(p_to, date 'infinity')

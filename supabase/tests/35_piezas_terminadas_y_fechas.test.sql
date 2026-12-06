@@ -20,9 +20,9 @@ insert into public.pieces (id, restoration_id, description, price) values
   ('00000000-0000-0000-0000-00000000db43', '00000000-0000-0000-0000-00000000db30', 'En curso historial', 10);
 update public.pieces set status = 'entregada', delivered_at = now()
   where id = '00000000-0000-0000-0000-00000000db41';
--- Recibida en tienda hace 2 días (las otras nunca llegaron).
+-- Volvió del taller a la tienda hace 2 días (las otras nunca fueron al taller).
 update public.pieces set status = 'entregada', delivered_at = now() - interval '3 days',
-  arrived_at = now() - interval '2 days'
+  last_sent_at = now() - interval '6 days', last_returned_at = now() - interval '2 days'
   where id = '00000000-0000-0000-0000-00000000db42';
 
 set local role authenticated;
@@ -57,7 +57,7 @@ select is(
      p_to => (now() at time zone 'America/Lima')::date + 1)),
   3, 'por fecha de registro (por defecto) entran las piezas registradas en el rango'
 );
--- Fecha de recibido en tienda (`arrived_at`; al registrarse llega hoy, db42 se ajustó a hace 2 días).
+-- Fecha de recibido en tienda = regreso del taller (`last_returned_at`); solo db42 volvió.
 select results_eq(
   $$ select description from public.list_pieces_board(
        p_query => 'historial',
@@ -70,9 +70,8 @@ select results_eq(
 select is(
   (select count(*)::int from public.list_pieces_board(
      p_query => 'historial', p_date_field => 'recibida',
-     p_from => (now() at time zone 'America/Lima')::date - 10,
-     p_to => (now() at time zone 'America/Lima')::date - 1)),
-  1, 'las recibidas hoy no entran a un rango que termina ayer'
+     p_from => (now() at time zone 'America/Lima')::date - 10)),
+  1, 'las que nunca volvieron del taller no entran al filtro por recibido'
 );
 select is(
   (select count(*)::int from public.list_pieces_board(p_query => 'historial', p_status => array['anulada']::public.piece_status[])),
