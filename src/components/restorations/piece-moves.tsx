@@ -43,6 +43,7 @@ import {
 import type { WorkshopOption } from "./piece-fields";
 import {
   inReviewAtWorkshop,
+  reviewReturnOptimistic,
   locationAfter,
   needsDialog,
   requirementsFor,
@@ -288,7 +289,7 @@ export function usePieceMoves<P extends StatusPiece>({
         id: piece.id,
         status: piece.status,
         location: "en_tienda",
-        reviewReturnedAt: new Date().toISOString(),
+        ...reviewReturnOptimistic(piece, new Date().toISOString()),
       });
       const result = await receivePiecesFromReview(restorationId, [piece.id]);
       if ("error" in result) toast.error(`${piece.code}: ${result.error}`);

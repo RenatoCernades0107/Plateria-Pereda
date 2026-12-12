@@ -818,6 +818,28 @@ describe("revisión en taller", () => {
     });
   });
 
+  it("«Recibir del taller» de una Aprobada en revisión la deja en tienda, lista para entregar", () => {
+    const aprobada = enRevision("aprobada");
+    const result = receiveFromReview(aprobada, "logistica", NOW);
+    expect(result).toEqual({
+      ok: true,
+      changes: {
+        status: "aprobada",
+        reviewReturnedAt: NOW,
+        firstSentAt: SENT,
+        lastSentAt: SENT,
+        lastReturnedAt: NOW,
+      },
+      steps: [{ from: "aprobada", to: "aprobada", event: "vuelta_revision" }],
+      note: null,
+    });
+    if (!result.ok) throw new Error("debía poder recibirse");
+    const after = { ...aprobada, ...result.changes };
+    expect(isInReview(after)).toBe(false);
+    expect(isInWorkshop(after)).toBe(false);
+    expect(isReadyForDelivery(after)).toBe(true);
+  });
+
   it("en revisión se puede cerrar la pieza: rechazar, anular y sin arreglo no dependen de la ubicación", () => {
     // El taller avisa que no tiene arreglo aunque la pieza siga allá.
     expect(

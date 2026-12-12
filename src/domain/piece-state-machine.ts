@@ -665,6 +665,30 @@ export function canReceiveFromReview(
   return isInReview(piece) && TALLER.includes(role);
 }
 
+/**
+ * Fechas que guarda "Recibir del taller" al cerrar la revisión. Si el cliente aprobó
+ * mientras la pieza seguía en el taller, el taller la trabajó en ese mismo viaje: la
+ * vuelta también cuenta como vuelta del trabajo y la pieza queda en tienda, lista para
+ * entregar (sin "Enviar al taller" y otro "Recibir del taller"; igual que
+ * `receive_pieces_from_review`).
+ */
+export function reviewReturnChanges(
+  piece: Pick<PieceSnapshot, "status" | "firstSentAt"> & ReviewDates,
+  now: Date,
+): Pick<
+  PieceChanges,
+  "reviewReturnedAt" | "firstSentAt" | "lastSentAt" | "lastReturnedAt"
+> {
+  if (piece.status !== "aprobada" || !piece.reviewSentAt)
+    return { reviewReturnedAt: now };
+  return {
+    reviewReturnedAt: now,
+    ...(piece.firstSentAt ? {} : { firstSentAt: piece.reviewSentAt }),
+    lastSentAt: piece.reviewSentAt,
+    lastReturnedAt: now,
+  };
+}
+
 export function receiveFromReview(
   piece: PieceSnapshot,
   role: AppRole,
@@ -675,6 +699,6 @@ export function receiveFromReview(
     isInReview(piece),
     TALLER.includes(role),
     "vuelta_revision",
-    { reviewReturnedAt: now },
+    reviewReturnChanges(piece, now),
   );
 }

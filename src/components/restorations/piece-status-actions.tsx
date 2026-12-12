@@ -340,6 +340,21 @@ export function StatusChangeDialog({
   );
 }
 
+/**
+ * Lo que cambia en pantalla al recibir una pieza de la revisión (igual que
+ * `reviewReturnChanges`): la Aprobada que se trabajó en ese viaje queda lista para entregar.
+ */
+export const reviewReturnOptimistic = (piece: StatusPiece, now: string) =>
+  piece.status === "aprobada" && piece.reviewSentAt
+    ? {
+        reviewReturnedAt: now,
+        firstSentAt: piece.firstSentAt ?? piece.reviewSentAt,
+        lastSentAt: piece.reviewSentAt,
+        lastReturnedAt: now,
+        readyForDelivery: true,
+      }
+    : { reviewReturnedAt: now };
+
 /** Textos del taller para piezas en Consulta o esperando respuesta (sin cambiar el estado). */
 export const REVIEW_LABELS = {
   send: "Enviar al taller",
@@ -787,7 +802,7 @@ export function usePieceActions({
         act(
           {
             location: "en_tienda",
-            reviewReturnedAt: new Date().toISOString(),
+            ...reviewReturnOptimistic(piece, new Date().toISOString()),
           },
           () => receivePiecesFromReview(restorationId, [piece.id]),
           "volvió del taller.",
