@@ -159,7 +159,7 @@ test.describe("Estados de las piezas", () => {
     await expect(card(page, code)).toContainText("Aprobada");
     await expect(restorationStatus(page)).toHaveText("Lista");
 
-    // La entrega la hace ventas: completada, logística ya no la ve (D24).
+    // La entrega la hace ventas y la guía queda Completada.
     await loginAs("ventas");
     await page.goto(`/restauraciones/${r.id}`);
     await pieceAction(page, code, "Entregar");

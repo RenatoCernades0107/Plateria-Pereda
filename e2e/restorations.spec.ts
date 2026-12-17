@@ -427,7 +427,7 @@ test.describe("Restauraciones", () => {
     ).toBeVisible();
   });
 
-  test("logística no abre restauraciones entregadas o anuladas", async ({
+  test("logística también abre restauraciones terminadas, sin datos del cliente", async ({
     page,
     loginAs,
   }) => {
@@ -438,7 +438,8 @@ test.describe("Restauraciones", () => {
       .eq("id", id);
     await loginAs("logistica");
     const response = await page.goto(detailUrl);
-    expect(response?.status()).toBe(404);
+    expect(response?.status()).toBe(200);
+    await expect(page.getByText(clientName)).toHaveCount(0);
   });
 
   test("registra una restauración desde el celular @mobile", async ({
