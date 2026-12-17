@@ -157,6 +157,17 @@ describe("filtros de la vista de piezas", () => {
       p_from: "2026-11-01",
       p_date_field: "recibida",
     });
+    const byWorkshopReturn = parsePieceBoardFilters({
+      desde: "2026-11-01",
+      fecha: "recibida_taller",
+    });
+    expect(byWorkshopReturn.dateField).toBe("recibida_taller");
+    expect(pieceBoardHref(byWorkshopReturn)).toBe(
+      "/piezas?desde=2026-11-01&fecha=recibida_taller",
+    );
+    expect(listPiecesBoardArgs(byWorkshopReturn)).toMatchObject({
+      p_date_field: "recibida_taller",
+    });
     // Sin fechas, el campo no va en la URL; fechas o campos inválidos se ignoran.
     expect(pieceBoardHref(parsePieceBoardFilters({ fecha: "entrega" }))).toBe(
       "/piezas",

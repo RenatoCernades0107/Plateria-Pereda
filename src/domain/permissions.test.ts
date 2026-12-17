@@ -16,7 +16,7 @@ const L = "logistica";
 const ESPERADO: Record<Permission, AppRole[]> = {
   "restauraciones.ver": [A, V, L],
   "restauraciones.editar": [A, V],
-  "restauraciones.ver-pasadas": [A, V],
+  "restauraciones.ver-pasadas": [A, V, L],
   "piezas.editar": [A, V, L],
   "dinero.ver": [A, V],
   "pagos.registrar": [A, V],

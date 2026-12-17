@@ -208,7 +208,7 @@ select lives_ok(
 select is(
   (select count(*)::int from public.restorations_operational
    where id in ('00000000-0000-0000-0000-0000000042d2', '00000000-0000-0000-0000-0000000042d3')),
-  0, 'devueltas, las guías pasan a ser pasadas para logística'
+  2, 'devueltas, logística sigue viendo las guías (2026-12-17)'
 );
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000042a1","role":"authenticated"}', true);
 select results_eq(

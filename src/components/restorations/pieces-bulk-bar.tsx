@@ -29,8 +29,10 @@ import { can } from "@/domain/permissions";
 import {
   availableTransitions,
   canMarkArrived,
+  canReceiveFromReview,
   canReceiveFromWorkshop,
   canReturnToClient,
+  canSendForReview,
   canSendToWorkshop,
   isClosedStatus,
   PIECE_STATUS_LABELS,
@@ -44,7 +46,9 @@ import {
   changePieceStatus,
   markPiecesArrived,
   receiveFromWorkshop,
+  receivePiecesFromReview,
   returnPiecesToClient,
+  sendPiecesForReview,
   sendPiecesToWorkshop,
   setPiecesUrgent,
 } from "@/server/restorations/status-actions";
@@ -124,7 +128,9 @@ export function isSelectable(piece: BulkPiece, role: AppRole) {
     availableTransitions(s, role).length > 0 ||
     canMarkArrived(s, role) ||
     canSendToWorkshop(s, role) ||
+    canSendForReview(s, role) ||
     canReceiveFromWorkshop(s, role) ||
+    canReceiveFromReview(s, role) ||
     canReturnToClient(s, role) ||
     canToggleUrgent(piece, role) ||
     (can(role, "piezas.asignar-taller") &&
@@ -133,6 +139,36 @@ export function isSelectable(piece: BulkPiece, role: AppRole) {
 }
 
 const NO_WORKSHOP = "ninguno";
+
+type Snapshot = ReturnType<typeof snapshot>;
+
+/**
+ * "Enviar al taller" masivo: las Aprobadas u Observadas van por trabajo y las que están
+ * en Consulta o Espera respuesta cliente, a revisión. Así una selección mixta se envía de
+ * una vez.
+ */
+export const canBulkSend = (piece: Snapshot, role: AppRole) =>
+  canSendToWorkshop(piece, role) || canSendForReview(piece, role);
+
+/**
+ * "Recibir del taller" masivo: las que volvieron del trabajo y las que vuelven de
+ * revisión (también las rechazadas o sin arreglo que se cerraron estando en el taller).
+ */
+export const canBulkReceive = (piece: Snapshot, role: AppRole) =>
+  canReceiveFromWorkshop(piece, role) || canReceiveFromReview(piece, role);
+
+type MoveResult = { ok: true } | { error: string };
+
+/** Corre las llamadas en orden y se detiene en el primer error. */
+async function runInOrder(
+  calls: (() => Promise<MoveResult>)[],
+): Promise<MoveResult> {
+  for (const call of calls) {
+    const result = await call();
+    if ("error" in result) return result;
+  }
+  return { ok: true };
+}
 
 /**
  * Botón de una acción masiva. Si solo algunas de las piezas elegidas la admiten, se
@@ -232,8 +268,8 @@ export function PiecesBulkBar({
   const howMany = (check: (piece: ReturnType<typeof snapshot>) => boolean) =>
     chosen.filter((p) => check(snapshot(p))).length;
   const arrival = howMany((p) => canMarkArrived(p, role));
-  const send = howMany((p) => canSendToWorkshop(p, role));
-  const receive = howMany((p) => canReceiveFromWorkshop(p, role));
+  const send = howMany((p) => canBulkSend(p, role));
+  const receive = howMany((p) => canBulkReceive(p, role));
   const giveBack = howMany((p) => canReturnToClient(p, role));
   // "Urgente": se marca o quita en las piezas abiertas (no cerradas ni entregadas).
   const urgentable = chosen.filter((p) => canToggleUrgent(p, role));
@@ -291,11 +327,62 @@ export function PiecesBulkBar({
   };
 
   const sendToWorkshop = async (workshopId: string | null) => {
-    const result = await sendPiecesToWorkshop(ids, workshopId);
+    // Por trabajo (Aprobadas u Observadas) y a revisión (Consulta o Espera).
+    const work = chosen.filter((p) => canSendToWorkshop(snapshot(p), role));
+    const review = chosen.filter(
+      (p) =>
+        !canSendToWorkshop(snapshot(p), role) &&
+        canSendForReview(snapshot(p), role),
+    );
+    // La revisión necesita un taller: el elegido o, con «su propio taller», el de cada una.
+    const reviewGroups = new Map<string, string[]>();
+    for (const p of review) {
+      const target = workshopId ?? p.workshopId;
+      if (!target) return "Elige el taller al que se envían las piezas.";
+      reviewGroups.set(target, [...(reviewGroups.get(target) ?? []), p.id]);
+    }
+    const result = await runInOrder([
+      ...(work.length
+        ? [
+            () =>
+              sendPiecesToWorkshop(
+                work.map((p) => p.id),
+                workshopId,
+              ),
+          ]
+        : []),
+      ...[...reviewGroups].map(
+        ([target, pieceIds]) =>
+          () =>
+            sendPiecesForReview(restorationId, pieceIds, target),
+      ),
+    ]);
     if ("error" in result) return result.error;
     done(`${count}: enviada${n === 1 ? "" : "s"} al taller.`);
     return null;
   };
+
+  const receiveBack = () =>
+    act(() => {
+      const work = chosen
+        .filter((p) => canReceiveFromWorkshop(snapshot(p), role))
+        .map((p) => p.id);
+      const review = chosen
+        .filter(
+          (p) =>
+            !canReceiveFromWorkshop(snapshot(p), role) &&
+            canReceiveFromReview(snapshot(p), role),
+        )
+        .map((p) => p.id);
+      return runInOrder([
+        ...(work.length
+          ? [() => receiveFromWorkshop(restorationId, work)]
+          : []),
+        ...(review.length
+          ? [() => receivePiecesFromReview(restorationId, review)]
+          : []),
+      ]);
+    }, "de vuelta del taller.");
 
   const runChange = (change: PendingChange) =>
     needsDialog(change)
@@ -397,12 +484,7 @@ export function PiecesBulkBar({
           chosen={n}
           verb="recibir del taller"
           pending={pending}
-          onClick={() =>
-            act(
-              () => receiveFromWorkshop(restorationId, ids),
-              "de vuelta del taller.",
-            )
-          }
+          onClick={receiveBack}
         />
         <BulkButton
           label="Devolver al cliente"

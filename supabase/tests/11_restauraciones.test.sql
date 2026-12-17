@@ -184,7 +184,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select is(
   (select count(*)::int from public.restorations_operational
    where id in ('00000000-0000-0000-0000-00000000c701', '00000000-0000-0000-0000-00000000c702')),
-  1, 'logística no ve restauraciones pasadas (D24)'
+  2, 'logística también ve las restauraciones terminadas (2026-12-17, retira D24)'
 );
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000007a1","role":"authenticated"}', true);
 select is(

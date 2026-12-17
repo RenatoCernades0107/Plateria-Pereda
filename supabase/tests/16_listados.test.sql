@@ -92,8 +92,8 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select results_eq(
   $$ select count(*)::int, count(total)::int, count(payment_status)::int
      from public.list_restorations(p_query => 'Listada') $$,
-  $$ values (2, 0, 0) $$,
-  'logística no ve restauraciones pasadas ni montos (P42, D24)'
+  $$ values (3, 0, 0) $$,
+  'logística ve también las restauraciones terminadas, sin montos (P42; 2026-12-17)'
 );
 select is(
   (select count(*)::int from public.list_restorations(p_query => 'Listada', p_payment_status => array['pagado']::public.payment_status[])),
@@ -107,7 +107,7 @@ select results_eq(
 );
 select is(
   (select count(*)::int from public.list_pieces_board(p_query => 'Jarra entregada', p_active_only => true)),
-  0, 'en curso (kanban): no muestra piezas entregadas ni de restauraciones pasadas'
+  0, 'en curso (kanban): no muestra piezas entregadas otro día'
 );
 select results_eq(
   $$ select description, urgent from public.list_pieces_board(p_query => 'Otra', p_active_only => true) order by description $$,

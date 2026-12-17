@@ -819,15 +819,34 @@ function toBoardPieces(
  */
 export async function exportPieces(
   filters: PieceBoardFilters,
-  { withClient }: { withClient: boolean },
+  {
+    withClient,
+    withPhotos = false,
+    limit,
+  }: {
+    withClient: boolean;
+    /** Firma la foto de cada pieza (para el reporte del proveedor). */
+    withPhotos?: boolean;
+    /** Tope de piezas (por defecto, el del CSV). */
+    limit?: number;
+  },
 ): Promise<BoardPiece[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc(
-    "list_pieces_board",
-    listPiecesBoardArgs({ ...filters, view: "tabla", page: 1 }, { all: true }),
+  const args = listPiecesBoardArgs(
+    { ...filters, view: "tabla", page: 1 },
+    { all: true },
   );
+  const { data, error } = await supabase.rpc("list_pieces_board", {
+    ...args,
+    p_limit: limit ?? args.p_limit,
+  });
   if (error) throw error;
-  return toBoardPieces(data, new Map(), new Map(), withClient);
+  const photos = withPhotos
+    ? await signedPhotoUrls(
+        data.flatMap((p) => (p.photo_path ? [p.photo_path] : [])),
+      )
+    : new Map<string, string>();
+  return toBoardPieces(data, photos, new Map(), withClient);
 }
 
 /** Cuántas piezas dan estos filtros (contadores de los chips). */

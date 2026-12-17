@@ -3,14 +3,15 @@ begin;
 select plan(11);
 
 -- Logística edita piezas, recibe el nombre del cliente para la guía de taller y los
--- datos del mensaje de cotización (2026-10-30). Solo en guías activas (D24).
+-- datos del mensaje de cotización (2026-10-30). Desde el 2026-12-17 también en las guías
+-- terminadas (retira D24); las piezas cerradas siguen sin editarse.
 insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000062a2', 'ventas@log62.test', '{"role":"ventas"}', '{"full_name":"Vera Ventas"}'),
   ('00000000-0000-0000-0000-0000000062a3', 'logistica@log62.test', '{"role":"logistica"}', '{"full_name":"Lalo Logística"}');
 
 insert into public.clients (id, kind, first_name, phone)
   values ('00000000-0000-0000-0000-0000000062c1', 'persona', 'Rosa', '+51994000111');
--- R1: guía activa. R2: guía pasada (su única pieza, anulada).
+-- R1: guía activa. R2: guía terminada (su única pieza, anulada).
 insert into public.restorations (id, client_id, payment_type) values
   ('00000000-0000-0000-0000-0000000062d1', '00000000-0000-0000-0000-0000000062c1', 'contado'),
   ('00000000-0000-0000-0000-0000000062d2', '00000000-0000-0000-0000-0000000062c1', 'contado');
@@ -48,8 +49,9 @@ select is(
 );
 select throws_ok(
   $$ select public.update_piece_as_logistics('00000000-0000-0000-0000-0000000062e2', 1,
-       'Bandeja', '', '{}', '{}', null, '', false, null) $$,
-  '23503', 'La pieza no existe', 'logística no edita piezas de guías pasadas'
+       'Bandeja grande', '', '{}', '{}', null, '', false, null) $$,
+  '23514', 'Una pieza anulada, rechazada o sin arreglo no se puede editar',
+  'logística ve la guía terminada, pero no edita su pieza anulada'
 );
 
 -- 2. Nombre del cliente para la guía de taller.
@@ -59,7 +61,7 @@ select is(
 );
 select is(
   public.restoration_client_name('00000000-0000-0000-0000-0000000062d2'),
-  null, 'pero no el de una guía pasada'
+  'Rosa', 'y también el de una guía terminada (2026-12-17)'
 );
 
 -- 3. Datos del mensaje de cotización.
@@ -69,9 +71,9 @@ select results_eq(
   $$ values ('Rosa'::text, '+51994000111'::text, null::text) $$,
   'logística recibe los datos del cliente para el mensaje de cotización'
 );
-select is_empty(
+select isnt_empty(
   $$ select * from public.restoration_quote_message_data('00000000-0000-0000-0000-0000000062d2') $$,
-  'pero no de una guía pasada'
+  'y también de una guía terminada (2026-12-17)'
 );
 
 -- 4. Ventas no usa la RPC de edición de logística (edita la tabla directamente).
