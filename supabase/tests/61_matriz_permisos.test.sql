@@ -30,7 +30,7 @@ insert into public.restorations (id, client_id, payment_type) values
 insert into public.pieces (id, restoration_id, description, price) values
   ('00000000-0000-0000-0000-00000000e640', '00000000-0000-0000-0000-00000000e630', 'Fuente', 100),
   ('00000000-0000-0000-0000-00000000e641', '00000000-0000-0000-0000-00000000e631', 'Bandeja', 50);
--- Una restauración pasada (anulada): logística ya no la ve.
+-- Una restauración terminada (anulada): logística también la ve (2026-12-17).
 update public.pieces set status = 'anulada' where id = '00000000-0000-0000-0000-00000000e641';
 
 -- Pagos: uno que ventas puede registrar, uno sin Shopify (solo admin) y uno de Shopify.
@@ -228,7 +228,7 @@ insert into matriz values
   ('pieces',                       'insert',  'no', 'si',    'si',    'no'),
   ('pieces',                       'update',  'no', 'si',    'si',    'no'),
   ('pieces',                       'delete',  'no', 'no',    'no',    'no'),
-  ('pieces_operational',           'select',  'no', 'si',    'si',    'filas'),
+  ('pieces_operational',           'select',  'no', 'si',    'si',    'si'),
   ('pieces_operational',           'insert',  'no', 'no',    'no',    'no'),
   ('pieces_operational',           'update',  'no', 'no',    'no',    'no'),
   ('pieces_operational',           'delete',  'no', 'no',    'no',    'no'),
@@ -252,15 +252,15 @@ insert into matriz values
   ('quotes',                       'insert',  'no', 'si',    'si',    'no'),
   ('quotes',                       'update',  'no', 'si',    'si',    'no'),
   ('quotes',                       'delete',  'no', 'no',    'no',    'no'),
-  ('restoration_files',            'select',  'no', 'si',    'si',    'filas'),
-  ('restoration_files',            'insert',  'no', 'si',    'si',    'filas'),
+  ('restoration_files',            'select',  'no', 'si',    'si',    'si'),
+  ('restoration_files',            'insert',  'no', 'si',    'si',    'si'),
   ('restoration_files',            'update',  'no', 'no',    'no',    'no'),
   ('restoration_files',            'delete',  'no', 'si',    'filas', 'filas'),
   ('restorations',                 'select',  'no', 'si',    'si',    'no'),
   ('restorations',                 'insert',  'no', 'si',    'si',    'no'),
   ('restorations',                 'update',  'no', 'si',    'si',    'no'),
   ('restorations',                 'delete',  'no', 'no',    'no',    'no'),
-  ('restorations_operational',     'select',  'no', 'si',    'si',    'filas'),
+  ('restorations_operational',     'select',  'no', 'si',    'si',    'si'),
   ('restorations_operational',     'insert',  'no', 'no',    'no',    'no'),
   ('restorations_operational',     'update',  'no', 'no',    'no',    'no'),
   ('restorations_operational',     'delete',  'no', 'no',    'no',    'no'),

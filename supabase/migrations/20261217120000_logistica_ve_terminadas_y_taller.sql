@@ -13,8 +13,9 @@
 --      vuelta del taller, por trabajo o por revisión).
 --   3. Piezas de un taller (`list_workshop_pieces`): también las cerradas (rechazadas, sin
 --      arreglo) que siguen físicamente en el taller.
---   4. Alerta "Guía lista para entregar" también para las guías Observadas e Internas
---      (antes solo las Normales generaban alertas).
+--   4. Alerta "Guía lista para entregar" también para las guías Observadas (antes solo
+--      las Normales generaban alertas).
+--   5. Listado de restauraciones: logística ve también las terminadas.
 
 -- 1. Ninguna guía es "pasada" para logística. La función se conserva (la usan vistas,
 -- políticas y RPC) y siempre responde falso.
@@ -350,9 +351,9 @@ $$;
 revoke execute on function public.list_pieces_board(text, public.piece_location[], public.piece_status[], uuid[], integer, integer, integer, boolean, boolean, boolean, text, boolean, text, text, text[], boolean, date, date, text, boolean) from public, anon;
 grant execute on function public.list_pieces_board(text, public.piece_location[], public.piece_status[], uuid[], integer, integer, integer, boolean, boolean, boolean, text, boolean, text, text, text[], boolean, date, date, text, boolean) to authenticated;
 
--- 4. Alertas: "Guía lista para entregar" en todos los tipos de guía (las Observadas e
--- Internas también se avisan al quedar listas). Las de aprobación y espera siguen solo
--- para las Normales: las otras nacen aprobadas y no esperan al cliente.
+-- 4. Alertas: "Guía lista para entregar" también para las guías Observadas (reclamos: al
+-- cliente hay que avisarle). Las Internas siguen sin avisar (piezas de la tienda). Las de
+-- aprobación y espera siguen solo para las Normales: las otras nacen aprobadas.
 create or replace function private.notify_piece_status()
 returns trigger
 language plpgsql
@@ -408,7 +409,9 @@ begin
     order by sn.id
     limit 1
   ) s on true
-  where r.id = new.restoration_id;
+  where r.id = new.restoration_id
+    -- Las internas son piezas de la tienda: no hay cliente al que avisar.
+    and r.kind in ('normal', 'observado');
   v_lista := coalesce(v_lista, false);
 
   if not v_estado and not v_lista then
@@ -475,3 +478,202 @@ end;
 $$;
 
 revoke execute on function private.notify_piece_status() from public, anon, authenticated;
+
+-- 5. Listado de restauraciones: logística ve también las terminadas (como el resto: retira
+-- D24). Misma firma, columnas y permisos que 20261104120000; solo se quita el filtro.
+create or replace function public.list_restorations(
+  p_query text default null,
+  p_status public.restoration_status[] default null,
+  p_payment_status public.payment_status[] default null,
+  p_payment_type public.payment_type[] default null,
+  p_client_id uuid default null,
+  p_workshop_ids uuid[] default null,
+  p_from date default null,
+  p_to date default null,
+  p_sort text default 'created_at',
+  p_dir text default 'desc',
+  p_limit integer default 25,
+  p_offset integer default 0,
+  p_origin public.restoration_origin[] default null,
+  p_scope text default 'todas',
+  p_waiting_client boolean default false
+)
+returns table (
+  id uuid,
+  code text,
+  client_id uuid,
+  client_name text,
+  document_number text,
+  contact_name text,
+  status public.restoration_status,
+  payment_status public.payment_status,
+  payment_type public.payment_type,
+  pieces_count integer,
+  total numeric,
+  paid numeric,
+  balance numeric,
+  created_at timestamptz,
+  origin public.restoration_origin,
+  waiting_count integer,
+  is_archived boolean,
+  finished_at timestamptz,
+  kind public.restoration_kind,
+  document_type public.document_type,
+  client_phone text,
+  client_email text,
+  contact_phone text,
+  notes text,
+  shopify_order_name text,
+  expected_deposit numeric,
+  deposit_amount numeric,
+  deposit_percent numeric,
+  refunded numeric,
+  last_paid_on date,
+  created_by_name text,
+  workshop_names text,
+  total_count bigint
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with role as (
+    select private.current_app_role() as r, private.lima_today() as today
+  ),
+  -- Las piezas de todas las guías en una sola pasada.
+  piece_stats as (
+    select p.restoration_id,
+      count(*)::integer as pieces_count,
+      -- Piezas que esperan la respuesta del cliente (Espera respuesta cliente).
+      (count(*) filter (where p.status = 'en_espera'))::integer as waiting_count,
+      max(greatest(p.delivered_at, p.returned_at, p.cancelled_at)) as finished_at,
+      -- Lo mismo que private.is_past_restoration: una pieza rechazada o sin arreglo que
+      -- sigue en la tienda (por devolver) mantiene la guía vigente.
+      bool_or(p.status in ('rechazada', 'sin_arreglo')
+        and p.location in ('sin_enviar', 'en_tienda')) as to_return,
+      string_agg(distinct w.name, ', ' order by w.name) as workshop_names
+    from public.pieces p
+    left join public.workshops w on w.id = p.workshop_id
+    group by p.restoration_id
+  ),
+  -- Reembolsos y último pago de cada guía (para el CSV), en una sola pasada.
+  payment_stats as (
+    select y.restoration_id,
+      coalesce(sum(y.amount) filter (where y.kind = 'reembolso'), 0) as refunded,
+      max(y.paid_on) filter (where y.kind = 'pago') as last_paid_on
+    from public.payments y
+    group by y.restoration_id
+  ),
+  -- materialized: con los filtros (parámetros) dentro, el plan genérico de la función
+  -- estimaba una sola guía y unía con los clientes en un bucle anidado (~1 s con 5 000).
+  base as materialized (
+    select r.*, c.display_name as client_name, c.document_number,
+      c.document_type,
+      coalesce(c.phone, c.contact_phone) as client_phone,
+      c.email as client_email,
+      k.display_name as contact_name, k.phone as contact_phone,
+      u.full_name as created_by_name,
+      coalesce(s.pieces_count, 0) as pieces_count,
+      coalesce(s.waiting_count, 0) as waiting_count,
+      s.workshop_names,
+      coalesce(y.refunded, 0) as refunded,
+      y.last_paid_on,
+      -- Cuándo terminó: última entrega, devolución o anulación de sus piezas.
+      coalesce(s.finished_at, r.updated_at) as finished_at,
+      r.status in ('completada', 'anulada', 'rechazada') and not coalesce(s.to_return, false) as is_past
+    from public.restorations r
+    join public.clients c on c.id = r.client_id
+    left join public.contacts k on k.id = r.contact_id
+    left join public.profiles u on u.id = r.created_by
+    left join piece_stats s on s.restoration_id = r.id
+    left join payment_stats y on y.restoration_id = r.id
+  ),
+  filtered as (
+    select r.*,
+      -- Terminada (lo que antes era el historial): anulada, rechazada o completada sin
+      -- piezas por devolver; las completadas, desde antes de hoy (hora de Lima), así
+      -- las de hoy siguen arriba con las vigentes.
+      (r.is_past
+        and (r.status <> 'completada'
+          or (r.finished_at at time zone 'America/Lima')::date < role.today)) as is_archived
+    from base r
+    cross join role
+    where role.r is not null
+      and (coalesce(cardinality(p_status), 0) = 0 or r.status = any (p_status))
+      -- Logística no filtra por dinero (no lo ve).
+      and (coalesce(cardinality(p_payment_status), 0) = 0
+        or (role.r in ('admin', 'ventas') and r.payment_status = any (p_payment_status)))
+      and (coalesce(cardinality(p_payment_type), 0) = 0 or r.payment_type = any (p_payment_type))
+      and (p_client_id is null or r.client_id = p_client_id)
+      and (not coalesce(p_waiting_client, false) or r.waiting_count > 0)
+      and (coalesce(cardinality(p_origin), 0) = 0 or r.origin = any (p_origin))
+      and (coalesce(cardinality(p_workshop_ids), 0) = 0 or exists (
+        select 1 from public.pieces p where p.restoration_id = r.id and p.workshop_id = any (p_workshop_ids)
+      ))
+      and (p_from is null or (r.created_at at time zone 'America/Lima')::date >= p_from)
+      and (p_to is null or (r.created_at at time zone 'America/Lima')::date <= p_to)
+      and (
+        nullif(trim(p_query), '') is null
+        or r.code ilike '%' || trim(p_query) || '%'
+        or r.client_name ilike '%' || trim(p_query) || '%'
+        or r.document_number ilike '%' || trim(p_query) || '%'
+        or r.contact_name ilike '%' || trim(p_query) || '%'
+      )
+  ),
+  scoped as (
+    select f.*
+    from filtered f
+    -- 'activas': sin las terminadas; 'historial': solo ellas; 'todas': todas.
+    where coalesce(p_scope, 'todas') = 'todas'
+      or f.is_archived = (p_scope = 'historial')
+  )
+  select f.id, f.code, f.client_id, f.client_name, f.document_number, f.contact_name,
+    f.status,
+    case when role.r in ('admin', 'ventas') then f.payment_status end,
+    f.payment_type, f.pieces_count,
+    case when role.r in ('admin', 'ventas') then f.total end,
+    case when role.r in ('admin', 'ventas') then f.paid end,
+    case when role.r in ('admin', 'ventas') then f.balance end,
+    f.created_at,
+    f.origin,
+    f.waiting_count,
+    f.is_archived,
+    case when f.is_past then f.finished_at end,
+    f.kind,
+    f.document_type,
+    case when role.r in ('admin', 'ventas') then f.client_phone end,
+    case when role.r in ('admin', 'ventas') then f.client_email end,
+    case when role.r in ('admin', 'ventas') then f.contact_phone end,
+    f.notes,
+    f.shopify_order_name,
+    case when role.r in ('admin', 'ventas') then f.expected_deposit end,
+    case when role.r in ('admin', 'ventas') then f.deposit_amount end,
+    case when role.r in ('admin', 'ventas') then f.deposit_percent end,
+    case when role.r in ('admin', 'ventas') then f.refunded end,
+    case when role.r in ('admin', 'ventas') then f.last_paid_on end,
+    f.created_by_name,
+    f.workshop_names,
+    count(*) over ()
+  from scoped f
+  cross join role
+  order by
+    -- Las terminadas, siempre al final (con el orden elegido dentro de cada grupo).
+    f.is_archived,
+    case when p_dir = 'asc' and p_sort = 'code' then f.code end asc,
+    case when p_dir = 'desc' and p_sort = 'code' then f.code end desc,
+    case when p_dir = 'asc' and p_sort = 'client' then f.client_name end asc,
+    case when p_dir = 'desc' and p_sort = 'client' then f.client_name end desc,
+    case when p_dir = 'asc' and p_sort = 'total' and role.r in ('admin', 'ventas') then f.total end asc,
+    case when p_dir = 'desc' and p_sort = 'total' and role.r in ('admin', 'ventas') then f.total end desc,
+    case when p_dir = 'asc' and p_sort = 'created_at' then f.created_at end asc,
+    f.created_at desc,
+    f.id
+  limit least(greatest(p_limit, 1), 5000)
+  offset greatest(p_offset, 0);
+$$;
+
+revoke execute on function public.list_restorations(text, public.restoration_status[], public.payment_status[],
+  public.payment_type[], uuid, uuid[], date, date, text, text, integer, integer, public.restoration_origin[], text, boolean) from public, anon;
+grant execute on function public.list_restorations(text, public.restoration_status[], public.payment_status[],
+  public.payment_type[], uuid, uuid[], date, date, text, text, integer, integer, public.restoration_origin[], text, boolean) to authenticated;
