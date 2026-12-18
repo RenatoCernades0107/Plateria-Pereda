@@ -4,7 +4,11 @@ import type { AppRole } from "@/lib/roles";
 const PERMISSIONS = {
   "restauraciones.ver": ["admin", "ventas", "logistica"],
   "restauraciones.editar": ["admin", "ventas"],
-  "restauraciones.ver-pasadas": ["admin", "ventas"],
+  /**
+   * Guías terminadas (Completadas, Anuladas, Rechazadas) y sus piezas entregadas,
+   * rechazadas o sin arreglo: también logística (2026-12-17, retira D24).
+   */
+  "restauraciones.ver-pasadas": ["admin", "ventas", "logistica"],
   /**
    * Editar los datos de una pieza desde el detalle de la guía. Logística (2026-10-30)
    * edita los mismos campos de la pieza que el admin, pero no los datos de la guía

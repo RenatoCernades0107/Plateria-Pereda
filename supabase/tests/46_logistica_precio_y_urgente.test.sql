@@ -12,12 +12,12 @@ insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
 
 insert into public.clients (id, kind, first_name)
   values ('00000000-0000-0000-0000-0000000045c1', 'persona', 'Rosa');
--- R1: guía activa. R2: guía pasada (anulada). R3: con la orden de Shopify creada.
+-- R1: guía activa. R2: guía terminada (anulada). R3: con la orden de Shopify creada.
 insert into public.restorations (id, client_id, payment_type) values
   ('00000000-0000-0000-0000-0000000045d1', '00000000-0000-0000-0000-0000000045c1', 'contado'),
   ('00000000-0000-0000-0000-0000000045d2', '00000000-0000-0000-0000-0000000045c1', 'contado'),
   ('00000000-0000-0000-0000-0000000045d3', '00000000-0000-0000-0000-0000000045c1', 'contado');
--- E1: sin precio. E2: en Consulta. E3: de la guía pasada. E4: con orden y precio.
+-- E1: sin precio. E2: en Consulta. E3: de la guía terminada. E4: con orden y precio.
 -- E5: entregada.
 insert into public.pieces (id, restoration_id, description, price) values
   ('00000000-0000-0000-0000-0000000045e1', '00000000-0000-0000-0000-0000000045d1', 'Fuente', null),
@@ -82,7 +82,8 @@ select throws_ok(
 );
 select throws_ok(
   $$ select public.set_piece_sale_price('00000000-0000-0000-0000-0000000045e3', 10) $$,
-  '23503', 'La pieza no existe', 'logística no toca piezas de guías pasadas'
+  '23514', 'Una pieza anulada, rechazada o sin arreglo no se puede editar',
+  'logística ve la guía terminada (2026-12-17), pero la pieza anulada no se edita'
 );
 select throws_ok(
   $$ select public.set_piece_sale_price('00000000-0000-0000-0000-0000000045e4', 120) $$,
@@ -99,7 +100,8 @@ select is(
 );
 select throws_ok(
   $$ select public.change_piece_price('00000000-0000-0000-0000-0000000045e3', 120, 'Más trabajo') $$,
-  '23503', 'La pieza no existe', 'logística no cambia el precio en una guía pasada'
+  '23514', 'Una pieza anulada, rechazada o sin arreglo no se puede editar',
+  'ni con motivo: la pieza anulada no cambia de precio'
 );
 
 -- 3. Urgente: logística marca piezas de guías activas; las entregadas se omiten.
@@ -120,8 +122,8 @@ select throws_ok(
 );
 select throws_ok(
   $$ select * from public.set_pieces_urgent(array['00000000-0000-0000-0000-0000000045e3']::uuid[], true, current_date + 5) $$,
-  '42501', 'Tu rol no puede marcar piezas de restauraciones pasadas.',
-  'logística no marca piezas de guías pasadas'
+  '23514', 'Una pieza cerrada o entregada no se marca como urgente.',
+  'logística no marca como urgente la pieza anulada de una guía terminada'
 );
 
 -- 4. Ventas: marca y quita urgente.

@@ -155,6 +155,8 @@ export default async function PiezasPage({
             pieces={items}
             role={user.role}
             workshops={workshops.data}
+            total={total}
+            query={exportQuery}
           />
           <Pagination
             page={filters.page}

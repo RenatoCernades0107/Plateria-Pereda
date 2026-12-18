@@ -12,6 +12,8 @@ const actions = vi.hoisted(() => ({
   returnPiecesToClient: vi.fn(),
   assignWorkshop: vi.fn(),
   sendPiecesToWorkshop: vi.fn(),
+  sendPiecesForReview: vi.fn(),
+  receivePiecesFromReview: vi.fn(),
 }));
 vi.mock("@/server/restorations/status-actions", () => actions);
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -228,6 +230,82 @@ describe("PiecesBulkBar · acciones de ubicación", () => {
       within(dialog).getByText("Elige el taller al que se envía la pieza."),
     ).toBeInTheDocument();
     expect(actions.sendPiecesToWorkshop).not.toHaveBeenCalled();
+  });
+
+  it("envía de una vez Aprobadas, Observadas y las de Consulta o Espera (estas a revisión)", async () => {
+    const user = userEvent.setup();
+    renderBar(
+      [
+        { ...piece, workshopId: "w1" },
+        { ...second, status: "observada", observedAt: ARRIVED },
+        { ...piece, id: "p3", code: "RES-00001-3", status: "en_consulta" },
+        { ...piece, id: "p4", code: "RES-00001-4", status: "en_espera" },
+      ],
+      { role: "logistica" },
+    );
+    const send = screen.getByRole("button", { name: "Enviar al taller" });
+    expect(send).toBeEnabled();
+    await user.click(send);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox"));
+    await user.click(
+      await screen.findByRole("option", { name: "Taller Norte" }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "Confirmar: enviar al taller",
+      }),
+    );
+    expect(actions.sendPiecesToWorkshop).toHaveBeenCalledWith(
+      ["p1", "p2"],
+      "w2",
+    );
+    expect(actions.sendPiecesForReview).toHaveBeenCalledWith(
+      "r1",
+      ["p3", "p4"],
+      "w2",
+    );
+  });
+
+  it("recibe del taller también las rechazadas o sin arreglo que estaban en revisión", async () => {
+    const user = userEvent.setup();
+    const sent = "2026-10-02T15:00:00Z";
+    renderBar(
+      [
+        {
+          ...piece,
+          location: "en_taller",
+          workshopId: "w1",
+          firstSentAt: sent,
+          lastSentAt: sent,
+        },
+        {
+          ...second,
+          status: "rechazada",
+          location: "en_taller",
+          workshopId: "w1",
+          reviewSentAt: sent,
+        },
+        {
+          ...piece,
+          id: "p3",
+          code: "RES-00001-3",
+          status: "sin_arreglo",
+          location: "en_taller",
+          workshopId: "w1",
+          reviewSentAt: sent,
+        },
+      ],
+      { role: "logistica" },
+    );
+    const back = screen.getByRole("button", { name: "Recibir del taller" });
+    expect(back).toBeEnabled();
+    await user.click(back);
+    expect(actions.receiveFromWorkshop).toHaveBeenCalledWith("r1", ["p1"]);
+    expect(actions.receivePiecesFromReview).toHaveBeenCalledWith("r1", [
+      "p2",
+      "p3",
+    ]);
   });
 
   it("si solo algunas admiten la acción, el botón se deshabilita y explica por qué", () => {

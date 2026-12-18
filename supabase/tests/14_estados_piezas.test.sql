@@ -329,7 +329,7 @@ select results_eq(
 );
 select is(
   (select count(*)::int from public.restorations_operational where id = '00000000-0000-0000-0000-00000000aa32'),
-  0, 'sin piezas por devolver, la restauración rechazada pasa a ser pasada (D24)'
+  1, 'sin piezas por devolver, logística sigue viendo la restauración rechazada (2026-12-17)'
 );
 reset role;
 select results_eq(

@@ -10,7 +10,8 @@ import {
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
 
 import { EmptyState } from "@/components/empty-state";
 import { DRAG_SCROLL_CLASS, useDragScroll } from "@/components/use-drag-scroll";
@@ -30,6 +31,7 @@ import {
   pieceBoardHref,
   type PieceBoardSort,
   pieceSortChange,
+  PIECES_SELECT_ALL_LIMIT,
   WORKSHOP_DAYS_ALERT,
 } from "@/domain/piece-board-filters";
 import { can } from "@/domain/permissions";
@@ -37,6 +39,7 @@ import { pieceHref } from "@/domain/restoration-pieces-view";
 import type { AppRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import type { BoardPiece } from "@/server/restorations/queries";
+import { listFilteredBoardPieces } from "@/server/restorations/report-actions";
 
 import type { WorkshopOption } from "./piece-fields";
 import { materialSummary, PiecePhoto } from "./piece-photo";
@@ -479,6 +482,8 @@ export function PiecesBoardTable({
   workshops,
   balanceDue = [],
   filters,
+  total,
+  query = "",
 }: {
   pieces: BoardPiece[];
   role: AppRole;
@@ -487,14 +492,52 @@ export function PiecesBoardTable({
   balanceDue?: string[];
   /** Filtros de la vista: con ellos, los encabezados ordenan. */
   filters?: PieceBoardFilters;
+  /** Piezas que dan los filtros (todas las páginas). */
+  total?: number;
+  /** Filtros en la URL, para "Elegir todas las piezas del filtro". */
+  query?: string;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
-  const chosen = pieces.filter((p) => selected.includes(p.id));
+  // "Elegir todas las piezas del filtro": las de todas las páginas, para esos filtros.
+  const [allFiltered, setAllFiltered] = useState<{
+    query: string;
+    items: BoardPiece[];
+    truncated: boolean;
+  } | null>(null);
+  const [loadingAll, startLoadingAll] = useTransition();
+  const everything =
+    allFiltered && allFiltered.query === query ? allFiltered : null;
   const selectable = pieces.filter((p) => isSelectable(p, role));
+  const chosen = everything
+    ? everything.items.filter((p) => isSelectable(p, role))
+    : pieces.filter((p) => selected.includes(p.id));
   const allChosen =
-    selectable.length > 0 && selectable.every((p) => selected.includes(p.id));
-  const toggle = (id: string, on: boolean) =>
-    setSelected((s) => (on ? [...s, id] : s.filter((x) => x !== id)));
+    selectable.length > 0 &&
+    (everything !== null || selectable.every((p) => selected.includes(p.id)));
+  // Cualquier cambio a mano vuelve a la selección de la página.
+  const toggle = (id: string, on: boolean) => {
+    const base = everything ? selectable.map((p) => p.id) : selected;
+    setAllFiltered(null);
+    setSelected(on ? [...base, id] : base.filter((x) => x !== id));
+  };
+  const clearAll = () => {
+    setAllFiltered(null);
+    setSelected([]);
+  };
+  const morePages = total !== undefined && total > pieces.length;
+  const chooseEverything = () =>
+    startLoadingAll(async () => {
+      const result = await listFilteredBoardPieces(query);
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
+      setAllFiltered({ query, ...result });
+      if (result.truncated)
+        toast.warning(
+          `Se eligieron las primeras ${PIECES_SELECT_ALL_LIMIT} piezas. Usa los filtros para acotar.`,
+        );
+    });
   const showCost = can(role, "piezas.costo-servicio");
   const showPrice = can(role, "piezas.precio-venta.ver");
   const showClient = can(role, "clientes.ver");
@@ -515,8 +558,8 @@ export function PiecesBoardTable({
         chosen={chosen}
         role={role}
         workshops={workshops}
-        onDone={() => setSelected([])}
-        total={selectable.length}
+        onDone={clearAll}
+        total={everything ? everything.items.length : selectable.length}
         workshopPicker={false}
       >
         <ProviderReportButton
@@ -534,12 +577,45 @@ export function PiecesBoardTable({
               type="checkbox"
               className="accent-primary size-4"
               checked={allChosen}
-              onChange={(e) =>
-                setSelected(e.target.checked ? selectable.map((p) => p.id) : [])
-              }
+              onChange={(e) => {
+                setAllFiltered(null);
+                setSelected(
+                  e.target.checked ? selectable.map((p) => p.id) : [],
+                );
+              }}
             />
             Elegir todas las de esta página
           </label>
+        ) : null}
+        {/* Con la página elegida y más páginas, se pueden elegir todas las del filtro
+            (p. ej. todas las de un proveedor para su reporte). */}
+        {allChosen && morePages && !everything ? (
+          <Button
+            size="sm"
+            variant="link"
+            className="h-auto p-0"
+            disabled={loadingAll}
+            onClick={chooseEverything}
+          >
+            {loadingAll ? <Loader2 className="animate-spin" /> : null}
+            Elegir las {total} piezas del filtro
+          </Button>
+        ) : null}
+        {everything ? (
+          <p className="text-sm">
+            Elegidas las {chosen.length} piezas del filtro (todas las páginas).{" "}
+            <Button
+              size="sm"
+              variant="link"
+              className="h-auto p-0"
+              onClick={() => {
+                setAllFiltered(null);
+                setSelected(selectable.map((p) => p.id));
+              }}
+            >
+              Elegir solo esta página
+            </Button>
+          </p>
         ) : null}
       </div>
       <div ref={dragScroll} className={cn(RT.wrapper, DRAG_SCROLL_CLASS)}>
@@ -627,7 +703,11 @@ export function PiecesBoardTable({
                 piece={piece}
                 role={role}
                 workshops={workshops}
-                selected={selected.includes(piece.id)}
+                selected={
+                  everything
+                    ? isSelectable(piece, role)
+                    : selected.includes(piece.id)
+                }
                 onToggle={(on) => toggle(piece.id, on)}
                 showCost={showCost}
                 showPrice={showPrice}

@@ -16,7 +16,7 @@ insert into public.restorations (id, client_id, payment_type) values
 insert into public.pieces (id, restoration_id, description, price) values
   ('00000000-0000-0000-0000-00000000cc40', '00000000-0000-0000-0000-00000000cc30', 'Fuente', 10),
   ('00000000-0000-0000-0000-00000000cc41', '00000000-0000-0000-0000-00000000cc31', 'Jarra', 10);
--- La segunda restauración es pasada (completada): logística ya no la ve (D24).
+-- La segunda restauración está terminada (completada): logística también la ve (2026-12-17).
 update public.restorations set status = 'completada' where id = '00000000-0000-0000-0000-00000000cc31';
 
 set local role authenticated;
@@ -69,7 +69,7 @@ select throws_ok(
   '23514', null, 'máximo 10 MB (P32)'
 );
 
--- Logística: ve y sube en restauraciones activas; no en las pasadas.
+-- Logística: ve y sube en las restauraciones activas y en las terminadas.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000cc2","role":"authenticated"}', true);
 select is(
   (select count(*)::int from public.restoration_files
@@ -87,11 +87,11 @@ select lives_ok(
         '00000000-0000-0000-0000-000000000cc2') $$,
   'logística sube la foto general (P42)'
 );
-select throws_ok(
+select lives_ok(
   $$ insert into storage.objects (bucket_id, name, owner_id) values
        ('restoration-files', 'restorations/00000000-0000-0000-0000-00000000cc31/general/d.jpg',
         '00000000-0000-0000-0000-000000000cc2') $$,
-  '42501', null, 'logística no sube a una restauración pasada'
+  'logística también sube a una restauración terminada (2026-12-17)'
 );
 select throws_ok(
   $$ insert into storage.objects (bucket_id, name, owner_id) values

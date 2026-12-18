@@ -15,6 +15,11 @@ export const PIECES_PAGE_SIZE = 50;
 export const PIECES_KANBAN_LIMIT = 200;
 /** Tope de filas del CSV. */
 export const PIECES_EXPORT_LIMIT = 5000;
+/**
+ * Tope de "Elegir todas las piezas del filtro" (reporte para proveedor y acciones
+ * masivas sobre todas las páginas).
+ */
+export const PIECES_SELECT_ALL_LIMIT = 500;
 
 /**
  * Desde cuántos días en el taller se resalta una pieza. Propuesta: una semana; se
@@ -54,13 +59,20 @@ export const BOARD_STATUSES = [
 
 /**
  * Qué fecha filtran "Desde" y "Hasta": el registro de la pieza, cuándo se recibió en
- * tienda o su entrega o cierre.
+ * tienda, cuándo volvió del taller (la última vuelta, por trabajo o por revisión) o su
+ * entrega o cierre.
  */
-export const PIECE_DATE_FIELDS = ["registro", "recibida", "entrega"] as const;
+export const PIECE_DATE_FIELDS = [
+  "registro",
+  "recibida",
+  "recibida_taller",
+  "entrega",
+] as const;
 export type PieceDateField = (typeof PIECE_DATE_FIELDS)[number];
 export const PIECE_DATE_FIELD_LABELS: Record<PieceDateField, string> = {
   registro: "Fecha de registro",
   recibida: "Fecha de recibido en tienda",
+  recibida_taller: "Fecha de recibido del taller",
   entrega: "Fecha de entrega o cierre",
 };
 

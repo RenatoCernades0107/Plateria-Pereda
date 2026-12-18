@@ -25,7 +25,14 @@ vi.mock("@/server/payments/actions", () => ({
   approveWithPayment: vi.fn(),
   deliverWithBalance: vi.fn(),
 }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
+const reports = vi.hoisted(() => ({
+  listFilteredBoardPieces: vi.fn(),
+  getProviderReportData: vi.fn(),
+}));
+vi.mock("@/server/restorations/report-actions", () => reports);
 
 const base: BoardPiece = {
   id: "p1",
@@ -576,6 +583,45 @@ describe("PiecesBoardTable", () => {
     expect(
       within(bar).getByRole("button", { name: "Enviar al taller" }),
     ).toBeInTheDocument();
+  });
+
+  it("con más páginas, elige todas las piezas del filtro (p. ej. de un proveedor)", async () => {
+    const all = [1, 2, 3].map((n) => ({
+      ...base,
+      id: `p${n}`,
+      code: `RES-00001-${n}`,
+    }));
+    reports.listFilteredBoardPieces.mockResolvedValue({
+      items: all,
+      truncated: false,
+    });
+    const user = userEvent.setup();
+    render(
+      <PiecesBoardTable
+        role="logistica"
+        workshops={[]}
+        pieces={all.slice(0, 2)}
+        total={3}
+        query="taller=w1"
+      />,
+    );
+    await user.click(screen.getByLabelText("Elegir todas las de esta página"));
+    await user.click(
+      screen.getByRole("button", { name: "Elegir las 3 piezas del filtro" }),
+    );
+    expect(reports.listFilteredBoardPieces).toHaveBeenCalledWith("taller=w1");
+    const bar = screen.getByRole("region", {
+      name: "Acciones para las piezas elegidas",
+    });
+    expect(await within(bar).findByText("3 de 3 seleccionadas")).toBeVisible();
+    expect(
+      screen.getByText(/Elegidas las 3 piezas del filtro/),
+    ).toBeInTheDocument();
+    // Volver a la página.
+    await user.click(
+      screen.getByRole("button", { name: "Elegir solo esta página" }),
+    );
+    expect(bar).toHaveTextContent("2 de 2 seleccionadas");
   });
 
   it("sin piezas muestra un mensaje", () => {
